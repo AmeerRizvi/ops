@@ -63,6 +63,7 @@ checks first: put them in an earlier job and make `deploy` need it (with `if: in
 | `rollback` | `false` | Static sites: switch back to the previous release instead of building |
 | `runner` | `["self-hosted","macOS","ARM64"]` | Runner labels, as JSON |
 | `kit-ref` | `v1` | Which Ops version supplies the scripts. Only for testing Ops changes |
+| `cache` | `true` | Container apps: keep build layers between runs. Turn off when saving them takes longer than they save |
 
 ## How a deploy works
 
@@ -109,7 +110,8 @@ services:
 
 - The only build argument is `GIT_SHA`. Choose any other behaviour with defaults in the Dockerfile, or with runtime values in Ops.
 - Images are built for `linux/amd64` or `linux/arm64`, whichever is registered for the app.
-- Build layers are cached between runs of the same app.
+- Build layers are cached between runs of the same app, unless the workflow passes `cache: false`. That is faster for a Dockerfile
+  that copies everything before installing, where any change rebuilds the main layer anyway.
 
 ### Runtime values
 
