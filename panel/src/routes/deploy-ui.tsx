@@ -177,6 +177,7 @@ export function deployRoutes(cfg: Config, store: Store, ds: DeployStore, deploys
   // ---------- Servers ----------
   r.get("/servers", async (c) => {
     const servers = await ds.listServers();
+    const editing = servers.find((s) => s.name === c.req.query("edit"));
     return c.html(
       <Layout title="Servers" user={c.get("user")} nav="servers">
         <PageHead title="Servers" sub="Where apps run. The chip decides which runner builds an app's image.">
@@ -195,7 +196,10 @@ export function deployRoutes(cfg: Config, store: Store, ds: DeployStore, deploys
                     <td><span class="pill secondary">{s.arch}</span></td>
                     <td>{s.apps.length ? s.apps.map((a) => <a href={`/apps/${a}`} class="pill">{a}</a>) : <span class="muted">none</span>}</td>
                     <td class="muted">{s.note}</td>
-                    <td class="right"><a class="btn sm" href={`/servers/${s.name}/access`}>SSH access</a></td>
+                    <td class="right nowrap">
+                      <a class="btn ghost sm" href={`/servers?edit=${s.name}#edit-server`}>Edit</a>
+                      <a class="btn sm" href={`/servers/${s.name}/access`}>SSH access</a>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -214,6 +218,21 @@ export function deployRoutes(cfg: Config, store: Store, ds: DeployStore, deploys
           </div>
           <p class="hint">The chip decides which runner builds this server's images. Set up SSH access after adding it.</p>
         </Sheet>
+        {editing && (
+          <Sheet id="edit-server" title={`Edit ${editing.name}`} sub="The host is changed under SSH access." action={`/servers/${editing.name}`} submit="Save server">
+            <div class="fields">
+              <div class="field">
+                <label>Chip</label>
+                <select name="arch">
+                  <option value="amd64" selected={editing.arch === "amd64"}>amd64 (Intel/AMD)</option>
+                  <option value="arm64" selected={editing.arch === "arm64"}>arm64 (ARM)</option>
+                </select>
+              </div>
+              <div class="field"><label>Note <span class="muted">(optional)</span></label><input name="note" value={editing.note} /></div>
+            </div>
+            <p class="hint">Also set each container app's platform under its Deployment settings.</p>
+          </Sheet>
+        )}
       </Layout>,
     );
   });
@@ -223,6 +242,14 @@ export function deployRoutes(cfg: Config, store: Store, ds: DeployStore, deploys
     const name = String(f.name ?? "").trim();
     await ds.addServer(name, String(f.host ?? "").trim(), String(f.arch ?? ""), String(f.note ?? "").trim(), c.get("user"));
     return c.redirect(back("/servers", "ok", `Added ${name}.`));
+  }, safe));
+
+  r.post("/servers/:name", guard((c) => `/servers?edit=${c.req.param("name")}`, async (c) => {
+    const server = (await ds.listServers()).find((s) => s.name === c.req.param("name"));
+    if (!server) return c.notFound();
+    const f = await c.req.parseBody();
+    await ds.updateServer(server.id, server.name, server.host, String(f.arch ?? ""), String(f.note ?? "").trim(), c.get("user"));
+    return c.redirect(back("/servers", "ok", `Saved ${server.name}.`));
   }, safe));
 
   // ---------- App settings ----------

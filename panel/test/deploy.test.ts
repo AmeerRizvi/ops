@@ -28,6 +28,18 @@ afterAll(async () => {
 });
 
 describe("servers and app setup", () => {
+  test("edit a server's chip and note, keeping its host and host keys", async () => {
+    await form("/servers", { name: "edit-me", host: "203.0.113.20", arch: "amd64", note: "old" });
+    await t.store.sql`update servers set host_keys = 'pinned' where name = 'edit-me'`;
+    const page = await (await req("/servers?edit=edit-me")).text();
+    expect(page).toContain('action="/servers/edit-me"');
+    expect(flash(await form("/servers/edit-me", { arch: "arm64", note: "new" }))).toContain("ok=Saved");
+    expect(flash(await form("/servers/edit-me", { arch: "sparc", note: "new" }))).toContain("err=Chip");
+    const [server] = await t.store.sql`select host, arch, note, host_keys from servers where name = 'edit-me'`;
+    expect({ ...server }).toEqual({ host: "203.0.113.20", arch: "arm64", note: "new", host_keys: "pinned" });
+    expect((await form("/servers/missing", { arch: "arm64", note: "" })).status).toBe(404);
+  });
+
   test("add a server, then an app on it", async () => {
     expect(flash(await form("/servers", { name: "contabo-1", host: "203.0.113.10", arch: "amd64", note: "test" }))).toContain("ok=Added");
     expect(flash(await form("/servers", { name: "bad", host: "x", arch: "sparc" }))).toContain("err=Chip");
