@@ -47,7 +47,9 @@ if(mode==='build-static'){
    const registry=`${p.remoteDir}/.ops-registry-${process.env.GITHUB_RUN_ID}`;
    try{
     await ssh(`umask 077; mkdir -p ${q(registry)}; docker --config ${q(registry)} login ghcr.io -u ${q(process.env.GITHUB_ACTOR!)} --password-stdin >/dev/null`,process.env.GHCR_TOKEN!);
-    try{await ssh(`timeout 300 docker --config ${q(registry)} pull -q ${q(image)}`);}catch{
+    const pull=()=>ssh(`timeout 300 docker --config ${q(registry)} pull -q ${q(image)}`);
+    // A dropped connection is common enough to try once more before the slow way: the whole image from here over SSH.
+    try{await pull().catch(pull);}catch{
      await run(['docker','login','ghcr.io','-u',process.env.GITHUB_ACTOR!,'--password-stdin'],process.env.GHCR_TOKEN!);
      await run(['docker','pull','--platform',p.platform,image]);
      await run(['bash','-euo','pipefail','-c',`docker save ${q(image)} | gzip -1 | ssh -F ${q(config)} target 'gzip -dc | docker load -q'`]);

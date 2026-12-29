@@ -64,6 +64,7 @@ checks first: put them in an earlier job and make `deploy` need it (with `if: in
 | `runner` | `["self-hosted","macOS","ARM64"]` | Runner labels, as JSON |
 | `kit-ref` | `v1` | Which Ops version supplies the scripts. Only for testing Ops changes |
 | `cache` | `true` | Container apps: keep build layers between runs. Turn off when saving them takes longer than they save |
+| `keep-builder` | `false` | Container apps: keep the build layers on the runner between runs instead of in GitHub's cache (`cache` is then ignored). Fastest when the Dockerfile installs packages in a layer of their own |
 
 ## How a deploy works
 
