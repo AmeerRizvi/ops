@@ -32,8 +32,8 @@ export function createPanel(opts: { cfg: Config; store: Store; verify: Verifier;
         styleSrc: ["'unsafe-inline'"],
         imgSrc: ["'self'"],
         connectSrc: ["'none'"],
-        // The app scheme: approving a Mac posts a form that redirects back into the Mac app.
-        formAction: ["'self'", "https://github.com", `${APP_SCHEME}:`],
+        // The app scheme: approving a Mac posts a form that redirects back into the Mac app, or to the ops command listening on the same Mac.
+        formAction: ["'self'", "https://github.com", `${APP_SCHEME}:`, "http://127.0.0.1:*"],
         frameAncestors: ["'none'"],
         baseUri: ["'none'"],
       },

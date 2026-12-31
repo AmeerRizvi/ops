@@ -4,7 +4,9 @@
 import type { SQL } from "bun";
 import { createHash, randomBytes } from "node:crypto";
 
-export type Device = { id: string; login: string; name: string; createdAt: Date; lastUsedAt: Date };
+/** 'mac' is the Mac app. 'cli' is scripts/ops.ts, which may only write app variables and never read one. */
+export type Scope = "mac" | "cli";
+export type Device = { id: string; login: string; name: string; scope: Scope; createdAt: Date; lastUsedAt: Date };
 
 /** A Mac that hasn't been used for this long has to sign in again. */
 export const IDLE_DAYS = 30;
@@ -12,16 +14,16 @@ export const IDLE_DAYS = 30;
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 export const challengeFor = (verifier: string) => createHash("sha256").update(verifier).digest("base64url");
 
-const toDevice = (r: any): Device => ({ id: r.id, login: r.login, name: r.name, createdAt: r.created_at, lastUsedAt: r.last_used_at });
+const toDevice = (r: any): Device => ({ id: r.id, login: r.login, name: r.name, scope: r.scope, createdAt: r.created_at, lastUsedAt: r.last_used_at });
 
 export class DeviceStore {
   constructor(private readonly sql: SQL) {}
 
-  async createCode(login: string, name: string, challenge: string): Promise<string> {
+  async createCode(login: string, name: string, challenge: string, scope: Scope = "mac"): Promise<string> {
     const code = randomBytes(32).toString("base64url");
     await this.sql`delete from device_codes where expires_at < now()`;
-    await this.sql`insert into device_codes (code_hash, login, name, challenge, expires_at)
-                   values (${hash(code)}, ${login}, ${name}, ${challenge}, now() + interval '2 minutes')`;
+    await this.sql`insert into device_codes (code_hash, login, name, challenge, scope, expires_at)
+                   values (${hash(code)}, ${login}, ${name}, ${challenge}, ${scope}, now() + interval '2 minutes')`;
     return code;
   }
 
@@ -29,11 +31,11 @@ export class DeviceStore {
   async redeem(code: string, verifier: string): Promise<{ token: string; device: Device } | null> {
     return this.sql.begin(async (tx) => {
       // Deleting first makes the code single-use even when the verifier is wrong.
-      const [c] = await tx`delete from device_codes where code_hash = ${hash(code)} returning login, name, challenge, expires_at > now() as valid`;
+      const [c] = await tx`delete from device_codes where code_hash = ${hash(code)} returning login, name, challenge, scope, expires_at > now() as valid`;
       if (!c || !c.valid || c.challenge !== challengeFor(verifier)) return null;
       const token = `opsd_${randomBytes(32).toString("base64url")}`;
-      const [d] = await tx`insert into devices (login, name, token_hash) values (${c.login}, ${c.name}, ${hash(token)}) returning *`;
-      await tx`insert into audit (actor, action, detail) values (${c.login}, 'device.connect', ${c.name})`;
+      const [d] = await tx`insert into devices (login, name, token_hash, scope) values (${c.login}, ${c.name}, ${hash(token)}, ${c.scope}) returning *`;
+      await tx`insert into audit (actor, action, detail) values (${c.login}, 'device.connect', ${`${c.name} (${c.scope})`})`;
       return { token, device: toDevice(d) };
     });
   }

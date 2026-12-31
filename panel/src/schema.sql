@@ -123,6 +123,13 @@ create table if not exists device_codes (
   expires_at  timestamptz not null
 );
 
+-- What a token may do: 'mac' is the Mac app (servers and admin logins), 'cli' only writes app variables.
+alter table devices add column if not exists scope text not null default 'mac';
+alter table device_codes add column if not exists scope text not null default 'mac';
+do $$ begin
+  alter table devices add constraint devices_scope check (scope in ('mac', 'cli'));
+exception when duplicate_object then null; end $$;
+
 -- ---------- Server details (Mac app map) ----------
 -- What the record points at: an SSH machine, or a PostgreSQL server opened with psql.
 alter table servers add column if not exists kind text not null default 'ssh';

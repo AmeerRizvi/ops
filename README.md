@@ -11,6 +11,7 @@ settings and secrets, encrypted. GitHub keeps only the code.
 | `.github/workflows/ops.yml` | The reusable deploy workflow every app calls |
 | `actions/ops-config` | Fetches the app's deployment settings from Ops with the job's GitHub OIDC token |
 | `scripts/ops-run.ts` | Builds static sites and deploys over SSH from the runner |
+| `scripts/ops.ts` | Sets app variables in Ops from the command line, without showing them. See [docs/ops.md](docs/ops.md#setting-values-from-the-command-line). |
 | `scripts/remote-*.sh` | Run on the server: Compose rollout with health check and rollback, or atomic static release switch |
 | `panel/` | Ops itself: UI, API, encrypted store, deploy buttons, audit log. See [panel/README.md](panel/README.md). |
 | `docs/` | The public guide for app repositories. `./docs/publish.sh` builds it and publishes it to the Ops host. |

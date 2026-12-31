@@ -120,6 +120,26 @@ services:
 - Names use letters, digits and underscores, and don't start with a digit. Values must fit on one line.
 - They reach the app only through `app.env`. They are never stored in GitHub, and they're masked in the job log.
 
+#### Setting values from the command line
+
+`scripts/ops.ts` in [AmeerRizvi/ops](https://github.com/AmeerRizvi/ops) writes values straight into Ops, so nobody has to paste them
+into the panel. On the owner's Mac, from a checkout of that repository:
+
+```bash
+bun scripts/ops.ts login                          # once: approve this Mac in the browser
+bun scripts/ops.ts apps                           # the apps in Ops
+bun scripts/ops.ts env myapp-api                  # names of the values that are set
+bun scripts/ops.ts set myapp-api < path/to/.env   # add or replace every KEY=value line
+bun scripts/ops.ts unset myapp-api OLD_KEY
+```
+
+- It reads values from standard input only, and never prints one. Pipe them from a file or another command; never put a secret in a
+  command's arguments.
+- Add `--raw` when the lines are literal, like a server's `app.env`, instead of `.env` syntax with quotes and comments.
+- Its sign-in can write values and list their names. It can't read values, change who may read them, change deployment settings or
+  reach servers. It ends after 30 unused days, and **Macs** in Ops can disconnect it at once.
+- Values take effect on the app's next deploy.
+
 ### Migrations
 
 If Ops has a migration command for the app, it runs before the new version takes traffic:
@@ -225,8 +245,8 @@ The allowed subject looks like `repo:<owner>@<owner-id>/<repo>@<repo-id>:environ
 
 ## Rules for coding agents
 
-- Don't add secrets, deploy variables or environment values to the repository, GitHub, the Compose file or the Dockerfile. Say what
-  value is needed and let the Ops owner add it in Ops.
+- Don't add secrets, deploy variables or environment values to the repository, GitHub, the Compose file or the Dockerfile. When
+  the Ops owner asks you to set values, use `scripts/ops.ts` (see Runtime values); otherwise say what value is needed.
 - Don't SSH into servers to change files or containers an Ops deploy manages.
 - Don't add `build:` to the Compose file, build arguments other than `GIT_SHA`, or extra deploy steps that bypass `ops.yml`.
 - Keep the workflow file name, the Dockerfile path and the Compose path as registered in Ops. If one must change, say so clearly.

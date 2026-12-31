@@ -1,9 +1,9 @@
-// JSON API for the Mac app. Every call needs a device token; see device-store.ts.
+// JSON API for the Mac app and the ops command. Every call needs a device token; see device-store.ts.
 import { Hono, type MiddlewareHandler } from "hono";
 import type { Config } from "../config";
 import { deployedVersion, type Billing, type DeployStore, type EntryInput, type ServerDetails } from "../deploy-store";
-import type { Device, DeviceStore } from "../device-store";
-import { UserError, type Store } from "../store";
+import type { Device, DeviceStore, Scope } from "../device-store";
+import { UserError, type App, type Store } from "../store";
 
 type ApiEnv = { Variables: { device: Device } };
 const ID = ":id{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}}";
@@ -27,7 +27,11 @@ export function appApi(cfg: Config, store: Store, ds: DeployStore, devices: Devi
     c.set("device", device);
     await next();
   };
-  for (const path of ["/me", "/servers", "/servers/*"]) api.use(path, auth);
+  for (const path of ["/me", "/servers", "/servers/*", "/apps", "/apps/*"]) api.use(path, auth);
+  const only = (scope: Scope): MiddlewareHandler<ApiEnv> => async (c, next) =>
+    c.get("device").scope === scope ? next() : c.json({ error: "This sign-in isn't allowed to do that." }, 403);
+  for (const path of ["/servers", "/servers/*"]) api.use(path, only("mac"));
+  for (const path of ["/apps", "/apps/*"]) api.use(path, only("cli"));
 
   const body = async (c: any): Promise<Record<string, unknown>> => {
     const b = await c.req.json().catch(() => null);
@@ -47,6 +51,45 @@ export function appApi(cfg: Config, store: Store, ds: DeployStore, devices: Devi
   api.delete("/me", async (c) => {
     await devices.revoke(c.get("device").id, c.get("device").login);
     return c.json({ ok: true });
+  });
+
+  // ---------- app variables (ops command) ----------
+  // Write-only: nothing here returns a value, or changes who can read one.
+
+  api.get("/apps", async (c) => {
+    const dash = await ds.dashboard();
+    return c.json({ apps: dash.map((a) => ({ name: a.name, repo: a.repo, kind: a.kind, server: a.serverName ?? null })) });
+  });
+
+  const variables = async (c: any) => {
+    const app = await store.getApp(c.req.param("name"));
+    const env = c.req.param("env");
+    if (!app || !(await store.getEnv(app.id, env))) throw new UserError(`There is no ${env} environment for ${c.req.param("name")}.`);
+    // "deploy" holds the commands and folders Ops uses on servers, so it stays in the panel.
+    if (env === "deploy") throw new UserError("Change deployment settings in the panel.");
+    return { app, env };
+  };
+  const listed = async (app: App, env: string) =>
+    (await store.listSecrets(app, env)).map((s) => ({ key: s.key, version: s.version, updatedAt: s.updatedAt }));
+
+  api.get("/apps/:name/envs/:env", async (c) => {
+    const { app, env } = await variables(c);
+    return c.json({ variables: await listed(app, env) });
+  });
+  api.put("/apps/:name/envs/:env", async (c) => {
+    const { app, env } = await variables(c);
+    const values = (await body(c)).values;
+    if (!values || typeof values !== "object" || Array.isArray(values) || !Object.keys(values).length) throw new UserError("Nothing to import.");
+    for (const [key, value] of Object.entries(values)) if (typeof value !== "string") throw new UserError(`${key} must be text`);
+    await store.setSecrets(app, env, values as Record<string, string>, c.get("device").login);
+    return c.json({ variables: await listed(app, env) });
+  });
+  api.delete("/apps/:name/envs/:env/:key", async (c) => {
+    const { app, env } = await variables(c);
+    const key = c.req.param("key");
+    if (!(await listed(app, env)).some((v) => v.key === key)) throw new UserError(`No ${key} in ${env}.`);
+    await store.deleteSecret(app, env, key, c.get("device").login);
+    return c.json({ variables: await listed(app, env) });
   });
 
   // ---------- servers ----------
